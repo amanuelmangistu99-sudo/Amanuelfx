@@ -1,0 +1,6 @@
+{
+  "name": "Xsychofx Markets",
+  "description": "Professional forex trading terminal, live charts, economic calendar, forex news, broker & prop firm directory, trading calculators, and admin dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

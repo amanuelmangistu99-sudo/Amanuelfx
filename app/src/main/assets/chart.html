@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Xsychofx Chart</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      min-height: 360px;
+      background-color: #070B14;
+      color: #F1F5F9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+    #wrapper {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100vh;
+    }
+    #ohlc-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: #0B111E;
+      border-bottom: 1px solid #1E293B;
+      color: #94A3B8;
+      align-items: center;
+    }
+    .ohlc-val { color: #F1F5F9; font-weight: 600; }
+    .bull { color: #10B981; }
+    .bear { color: #EF4444; }
+    #main-chart { flex: 1 1 68%; min-height: 220px; width: 100%; position: relative; }
+    #oscillator-chart {
+      flex: 0 0 28%;
+      min-height: 95px;
+      width: 100%;
+      border-top: 1px solid #1E293B;
+      display: none;
+    }
+    #osc-label {
+      position: absolute;
+      left: 8px;
+      top: 4px;
+      font-size: 10px;
+      font-family: ui-monospace, monospace;
+      color: #94A3B8;
+      z-index: 5;
+      pointer-events: none;
+    }
+    #osc-wrap {
+      position: relative;
+      flex: 0 0 28%;
+      min-height: 95px;
+      width: 100%;
+      border-top: 1px solid #1E293B;
+      display: none;
+    }
+    #oscillator-inner { width: 100%; height: 100%; }
+  </style>
+  <!--INLINE_LIGHTWEIGHT_CHARTS-->
+</head>
+<body>
+  <div id="wrapper">
+    <div id="ohlc-bar">
+      <span id="ohlc-symbol">--</span>
+      <span>O <span id="ohlc-o" class="ohlc-val">--</span></span>
+      <span>H <span id="ohlc-h" class="ohlc-val">--</span></span>
+      <span>L <span id="ohlc-l" class="ohlc-val">--</span></span>
+      <span>C <span id="ohlc-c" class="ohlc-val">--</span></span>
+      <span id="ohlc-ind"></span>
+    </div>
+    <div id="main-chart"></div>
+    <div id="osc-wrap">
+      <div id="osc-label"></div>
+      <div id="oscillator-inner"></div>
+    </div>
+  </div>
+  <script>
+    let mainChart = null;
+    let oscChart = null;
+    let candleSeries = null;
+    let currentPrecision = 5;
+
+    function fmt(num, prec) {
+      if (num === null || num === undefined || isNaN(num)) return "--";
+      return Number(num).toFixed(prec);
+    }
+
+    function calcSMA(data, period) {
+      const res = [];
+      for (let i = period - 1; i < data.length; i++) {
+        let sum = 0;
+        for (let j = 0; j < period; j++) sum += data[i - j].close;
+        res.push({ time: data[i].time, value: sum / period });
+      }
+      return res;
+    }
+
+    function calcEMA(data, period) {
+      if (data.length === 0) return [];
+      const k = 2 / (period + 1);
+      const res = [];
+      let ema = data[0].close;
+      for (let i = 0; i < data.length; i++) {
+        ema = i === 0 ? data[0].close : data[i].close * k + ema * (1 - k);
+        if (i >= period - 1) res.push({ time: data[i].time, value: ema });
+      }
+      return res;
+    }
+
+    function calcBB(data, period, mult) {
+      const upper = [], lower = [], mid = [];
+      for (let i = period - 1; i < data.length; i++) {
+        let sum = 0;
+        for (let j = 0; j < period; j++) sum += data[i - j].close;
+        const mean = sum / period;
+        let sq = 0;
+        for (let j = 0; j < period; j++) {
+          const d = data[i - j].close - mean;
+          sq += d * d;
+        }
+        const std = Math.sqrt(sq / period);
+        mid.push({ time: data[i].time, value: mean });
+        upper.push({ time: data[i].time, value: mean + mult * std });
+        lower.push({ time: data[i].time, value: mean - mult * std });
+      }
+      return { upper, mid, lower };
+    }
+
+    function calcRSI(data, period) {
+      if (data.length <= period) return [];
+      const res = [];
+      let gains = 0, losses = 0;
+      for (let i = 1; i <= period; i++) {
+        const diff = data[i].close - data[i - 1].close;
+        if (diff >= 0) gains += diff; else losses -= diff;
+      }
+      let avgGain = gains / period;
+      let avgLoss = losses / period;
+      for (let i = period; i < data.length; i++) {
+        if (i > period) {
+          const diff = data[i].close - data[i - 1].close;
+          avgGain = (avgGain * (period - 1) + (diff > 0 ? diff : 0)) / period;
+          avgLoss = (avgLoss * (period - 1) + (diff < 0 ? -diff : 0)) / period;
+        }
+        const rs = avgLoss === 0 ? 100 : avgGain / avgLoss;
+        const rsi = avgLoss === 0 ? 100 : 100 - 100 / (1 + rs);
+        res.push({ time: data[i].time, value: rsi });
+      }
+      return res;
+    }
+
+    function calcMACD(data) {
+      const ema12 = [], ema26 = [];
+      let k12 = 2 / 13, k26 = 2 / 27, k9 = 2 / 10;
+      let e12 = 0, e26 = 0;
+      const macdLine = [];
+      for (let i = 0; i < data.length; i++) {
+        const c = data[i].close;
+        e12 = i === 0 ? c : c * k12 + e12 * (1 - k12);
+        e26 = i === 0 ? c : c * k26 + e26 * (1 - k26);
+        if (i >= 25) {
+          macdLine.push({ time: data[i].time, value: e12 - e26 });
+        }
+      }
+      const signalLine = [];
+      const hist = [];
+      let sig = 0;
+      for (let i = 0; i < macdLine.length; i++) {
+        sig = i === 0 ? macdLine[i].value : macdLine[i].value * k9 + sig * (1 - k9);
+        signalLine.push({ time: macdLine[i].time, value: sig });
+        const diff = macdLine[i].value - sig;
+        hist.push({
+          time: macdLine[i].time,
+          value: diff,
+          color: diff >= 0 ? 'rgba(16, 185, 129, 0.65)' : 'rgba(239, 68, 68, 0.65)'
+        });
+      }
+      return { macdLine, signalLine, hist };
+    }
+
+    function detectSRAndSMC(candles) {
+      if (candles.length < 10) return { support: null, resistance: null, markers: [], smcLines: [] };
+      const recent = candles.slice(-Math.min(candles.length, 60));
+      let minLow = Infinity, maxHigh = -Infinity;
+      let minIdx = 0, maxIdx = 0;
+      for (let i = 0; i < recent.length; i++) {
+        if (recent[i].low < minLow) { minLow = recent[i].low; minIdx = i; }
+        if (recent[i].high > maxHigh) { maxHigh = recent[i].high; maxIdx = i; }
+      }
+      const markers = [];
+      const smcLines = [];
+      // Detect simple structural swing BOS/CHOCH & FVG markers on recent candles
+      for (let i = 2; i < recent.length - 1; i++) {
+        const c0 = recent[i - 2];
+        const c1 = recent[i - 1];
+        const c2 = recent[i];
+        // Bullish Fair Value Gap (FVG)
+        if (c2.low > c0.high && (c1.close - c1.open) > 0) {
+          if (markers.length < 6) {
+            markers.push({
+              time: c1.time,
+              position: 'belowBar',
+              color: '#38BDF8',
+              shape: 'arrowUp',
+              text: 'FVG+'
+            });
+          }
+        }
+        // Bearish FVG
+        if (c2.high < c0.low && (c1.open - c1.close) > 0) {
+          if (markers.length < 6) {
+            markers.push({
+              time: c1.time,
+              position: 'aboveBar',
+              color: '#F59E0B',
+              shape: 'arrowDown',
+              text: 'FVG-'
+            });
+          }
+        }
+      }
+      // Liquidity & Order Block levels
+      if (minIdx >= 0 && minIdx < recent.length) {
+        smcLines.push({ price: minLow, color: '#10B981', title: 'SSL / Bull OB' });
+      }
+      if (maxIdx >= 0 && maxIdx < recent.length) {
+        smcLines.push({ price: maxHigh, color: '#EF4444', title: 'BSL / Bear OB' });
+      }
+      // Midpoint equilibrium / BOS check
+      const last = recent[recent.length - 1];
+      const prevSwingHigh = recent.slice(0, -1).reduce((m, c) => Math.max(m, c.high), -Infinity);
+      if (last.close > prevSwingHigh * 0.999) {
+        markers.push({
+          time: last.time,
+          position: 'aboveBar',
+          color: '#10B981',
+          shape: 'circle',
+          text: 'BOS'
+        });
+      }
+      return { support: minLow, resistance: maxHigh, markers, smcLines };
+    }
+
+    function updateOhlcBar(symbol, bar, prec) {
+      document.getElementById('ohlc-symbol').textContent = symbol;
+      const cls = bar.close >= bar.open ? 'ohlc-val bull' : 'ohlc-val bear';
+      ['o', 'h', 'l', 'c'].forEach(k => {
+        const el = document.getElementById('ohlc-' + k);
+        el.className = cls;
+      });
+      document.getElementById('ohlc-o').textContent = fmt(bar.open, prec);
+      document.getElementById('ohlc-h').textContent = fmt(bar.high, prec);
+      document.getElementById('ohlc-l').textContent = fmt(bar.low, prec);
+      document.getElementById('ohlc-c').textContent = fmt(bar.close, prec);
+    }
+
+    window.renderChart = function(payload) {
+      const mainEl = document.getElementById('main-chart');
+      const oscWrap = document.getElementById('osc-wrap');
+      const oscEl = document.getElementById('oscillator-inner');
+      const oscLabel = document.getElementById('osc-label');
+
+      if (mainChart) { mainChart.remove(); mainChart = null; }
+      if (oscChart) { oscChart.remove(); oscChart = null; }
+
+      const candles = payload.candles || [];
+      const ind = payload.indicators || {};
+      currentPrecision = payload.precision || 5;
+      const symbol = payload.symbol || 'EUR/USD';
+
+      const showOsc = !!(ind.rsi || ind.macd);
+      oscWrap.style.display = showOsc ? 'block' : 'none';
+
+      mainChart = LightweightCharts.createChart(mainEl, {
+        layout: {
+          background: { type: 'solid', color: '#070B14' },
+          textColor: '#94A3B8',
+          fontSize: 11
+        },
+        grid: {
+          vertLines: { color: '#131C2E' },
+          horzLines: { color: '#131C2E' }
+        },
+        crosshair: {
+          mode: LightweightCharts.CrosshairMode.Normal,
+          vertLine: { color: '#334155', labelBackgroundColor: '#1E293B' },
+          horzLine: { color: '#334155', labelBackgroundColor: '#1E293B' }
+        },
+        rightPriceScale: { borderColor: '#1E293B' },
+        timeScale: { borderColor: '#1E293B', timeVisible: true, secondsVisible: false },
+        handleScroll: true,
+        handleScale: true
+      });
+
+      candleSeries = mainChart.addCandlestickSeries({
+        upColor: '#10B981',
+        downColor: '#EF4444',
+        borderVisible: false,
+        wickUpColor: '#10B981',
+        wickDownColor: '#EF4444',
+        priceFormat: {
+          type: 'price',
+          precision: currentPrecision,
+          minMove: Math.pow(10, -currentPrecision)
+        }
+      });
+      candleSeries.setData(candles);
+
+      if (candles.length > 0) {
+        updateOhlcBar(symbol, candles[candles.length - 1], currentPrecision);
+      }
+
+      const activeLabels = [];
+
+      if (ind.ema20 && candles.length >= 20) {
+        const emaSeries = mainChart.addLineSeries({ color: '#38BDF8', lineWidth: 1.5, priceLineVisible: false });
+        emaSeries.setData(calcEMA(candles, 20));
+        activeLabels.push('EMA20');
+      }
+
+      if (ind.sma50 && candles.length >= 50) {
+        const smaSeries = mainChart.addLineSeries({ color: '#F59E0B', lineWidth: 1.5, priceLineVisible: false });
+        smaSeries.setData(calcSMA(candles, 50));
+        activeLabels.push('SMA50');
+      }
+
+      if (ind.bb && candles.length >= 20) {
+        const bb = calcBB(candles, 20, 2);
+        const bbUp = mainChart.addLineSeries({ color: 'rgba(167, 139, 250, 0.75)', lineWidth: 1, priceLineVisible: false });
+        const bbLow = mainChart.addLineSeries({ color: 'rgba(167, 139, 250, 0.75)', lineWidth: 1, priceLineVisible: false });
+        bbUp.setData(bb.upper);
+        bbLow.setData(bb.lower);
+        activeLabels.push('BB(20,2)');
+      }
+
+      const structure = detectSRAndSMC(candles);
+
+      if (ind.sr && structure.support !== null && structure.resistance !== null) {
+        candleSeries.createPriceLine({
+          price: structure.resistance,
+          color: '#EF4444',
+          lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: 'R1'
+        });
+        candleSeries.createPriceLine({
+          price: structure.support,
+          color: '#10B981',
+          lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: 'S1'
+        });
+        activeLabels.push('S/R');
+      }
+
+      if (ind.smc) {
+        if (structure.markers.length > 0) {
+          candleSeries.setMarkers(structure.markers.sort((a, b) => a.time - b.time));
+        }
+        structure.smcLines.forEach(line => {
+          candleSeries.createPriceLine({
+            price: line.price,
+            color: line.color,
+            lineWidth: 1,
+            lineStyle: LightweightCharts.LineStyle.Dotted,
+            axisLabelVisible: true,
+            title: line.title
+          });
+        });
+        activeLabels.push('SMC (BOS/FVG/OB/Liq)');
+      }
+
+      document.getElementById('ohlc-ind').textContent = activeLabels.join(' · ');
+
+      mainChart.subscribeCrosshairMove(param => {
+        if (!param || !param.time) return;
+        const bar = param.seriesData.get(candleSeries);
+        if (bar) updateOhlcBar(symbol, bar, currentPrecision);
+      });
+
+      mainChart.timeScale().fitContent();
+
+      if (showOsc) {
+        oscChart = LightweightCharts.createChart(oscEl, {
+          layout: { background: { type: 'solid', color: '#070B14' }, textColor: '#94A3B8', fontSize: 10 },
+          grid: { vertLines: { color: '#131C2E' }, horzLines: { color: '#131C2E' } },
+          rightPriceScale: { borderColor: '#1E293B' },
+          timeScale: { borderColor: '#1E293B', timeVisible: true, secondsVisible: false }
+        });
+
+        const oscTitles = [];
+        if (ind.rsi && candles.length > 14) {
+          const rsiData = calcRSI(candles, 14);
+          const rsiSeries = oscChart.addLineSeries({ color: '#A78BFA', lineWidth: 1.5, priceLineVisible: false });
+          rsiSeries.setData(rsiData);
+          rsiSeries.createPriceLine({ price: 70, color: 'rgba(239,68,68,0.45)', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: false });
+          rsiSeries.createPriceLine({ price: 30, color: 'rgba(16,185,129,0.45)', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: false });
+          oscTitles.push('RSI(14)');
+        }
+        if (ind.macd && candles.length > 26) {
+          const macd = calcMACD(candles);
+          const histSeries = oscChart.addHistogramSeries({ priceLineVisible: false });
+          histSeries.setData(macd.hist);
+          const macdSeries = oscChart.addLineSeries({ color: '#38BDF8', lineWidth: 1.3, priceLineVisible: false });
+          macdSeries.setData(macd.macdLine);
+          const sigSeries = oscChart.addLineSeries({ color: '#F59E0B', lineWidth: 1.3, priceLineVisible: false });
+          sigSeries.setData(macd.signalLine);
+          oscTitles.push('MACD(12,26,9)');
+        }
+        oscLabel.textContent = oscTitles.join(' · ');
+        oscChart.timeScale().fitContent();
+
+        mainChart.timeScale().subscribeVisibleLogicalRangeChange(range => {
+          if (range && oscChart) oscChart.timeScale().setVisibleLogicalRange(range);
+        });
+      }
+
+      const resize = () => {
+        if (mainChart) mainChart.resize(mainEl.clientWidth, mainEl.clientHeight);
+        if (oscChart && showOsc) oscChart.resize(oscEl.clientWidth, oscEl.clientHeight);
+      };
+      window.removeEventListener('resize', resize);
+      window.addEventListener('resize', resize);
+      setTimeout(resize, 60);
+    };
+  </script>
+</body>
+</html>

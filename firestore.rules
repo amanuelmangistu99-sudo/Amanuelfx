@@ -1,0 +1,390 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == "amanuelmangistu99@gmail.com";
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // --- VALIDATION HELPERS ---
+    function isValidAdminRecord(data, uidParam) {
+      return data.uid is string && data.uid == uidParam && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.role in ['member', 'admin'] &&
+             isOptionalString(data, 'photoUrl', 1000) &&
+             isOptionalString(data, 'preferredTimezone', 80) &&
+             isOptionalString(data, 'accountCurrency', 16) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWatchlistItem(data) {
+      return data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 32 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             isOptionalString(data, 'notes', 500) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSavedArticle(data) {
+      return data.articleKey is string && data.articleKey.size() >= 1 && data.articleKey.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+             data.source is string && data.source.size() >= 1 && data.source.size() <= 100 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             isOptionalString(data, 'summary', 2000) &&
+             isOptionalString(data, 'url', 1000) &&
+             isOptionalString(data, 'imageUrl', 1000) &&
+             isOptionalString(data, 'publishedAtText', 80) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidBroker(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 2500 &&
+             data.regulation is string && data.regulation.size() <= 300 &&
+             data.platforms is string && data.platforms.size() <= 300 &&
+             data.instruments is string && data.instruments.size() <= 400 &&
+             isOptionalString(data, 'logoUrl', 1500) &&
+             isOptionalString(data, 'minDeposit', 80) &&
+             isOptionalString(data, 'spreadsFrom', 80) &&
+             isOptionalString(data, 'maxLeverage', 80) &&
+             isOptionalString(data, 'rating', 40) &&
+             isOptionalString(data, 'pros', 1500) &&
+             isOptionalString(data, 'cons', 1500) &&
+             data.websiteUrl is string && data.websiteUrl.size() <= 1000 &&
+             data.affiliateUrl is string && data.affiliateUrl.size() <= 1500 &&
+             data.featured is bool &&
+             data.published is bool &&
+             data.clickCount is int && data.clickCount >= 0 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPropFirm(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 2500 &&
+             data.challengeTypes is string && data.challengeTypes.size() <= 300 &&
+             isOptionalString(data, 'challengePrice', 160) &&
+             isOptionalString(data, 'rating', 40) &&
+             data.profitTarget is string && data.profitTarget.size() <= 120 &&
+             data.maxDailyDrawdown is string && data.maxDailyDrawdown.size() <= 120 &&
+             data.maxOverallDrawdown is string && data.maxOverallDrawdown.size() <= 120 &&
+             data.profitSplit is string && data.profitSplit.size() <= 120 &&
+             data.accountSizes is string && data.accountSizes.size() <= 300 &&
+             isOptionalString(data, 'payoutFrequency', 120) &&
+             isOptionalString(data, 'minTradingDays', 80) &&
+             isOptionalString(data, 'maxAllocation', 160) &&
+             isOptionalString(data, 'platforms', 250) &&
+             isOptionalString(data, 'tradingRules', 600) &&
+             isOptionalString(data, 'logoUrl', 1500) &&
+             isOptionalString(data, 'pros', 1500) &&
+             isOptionalString(data, 'cons', 1500) &&
+             isOptionalString(data, 'websiteUrl', 1000) &&
+             data.affiliateUrl is string && data.affiliateUrl.size() <= 1500 &&
+             data.featured is bool &&
+             data.published is bool &&
+             data.clickCount is int && data.clickCount >= 0 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidArticle(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 1000 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 20000 &&
+             data.category in ['FOREX_NEWS', 'GOLD_USD', 'CENTRAL_BANKS', 'FED_MACRO', 'ANALYSIS', 'EDUCATION'] &&
+             data.sourceName is string && data.sourceName.size() >= 1 && data.sourceName.size() <= 100 &&
+             isOptionalString(data, 'pairTag', 32) &&
+             (!('marketBias' in data) || data.marketBias in ['BULLISH', 'BEARISH', 'NEUTRAL']) &&
+             isOptionalString(data, 'imageUrl', 1500) &&
+             isOptionalString(data, 'externalUrl', 1000) &&
+             data.published is bool &&
+             data.featured is bool &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCalendarEvent(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.country is string && data.country.size() >= 1 && data.country.size() <= 80 &&
+             data.currency is string && data.currency.size() >= 2 && data.currency.size() <= 10 &&
+             data.impact in ['LOW', 'MEDIUM', 'HIGH'] &&
+             data.eventEpochMillis is int && data.eventEpochMillis > 0 &&
+             isOptionalString(data, 'previousValue', 60) &&
+             isOptionalString(data, 'forecastValue', 60) &&
+             isOptionalString(data, 'actualValue', 60) &&
+             isOptionalString(data, 'details', 2000) &&
+             data.sourceName is string && data.sourceName.size() >= 1 && data.sourceName.size() <= 100 &&
+             data.published is bool &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSiteSettings(data) {
+      return data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 80 &&
+             data.heroHeadline is string && data.heroHeadline.size() >= 1 && data.heroHeadline.size() <= 200 &&
+             data.heroSubtitle is string && data.heroSubtitle.size() <= 500 &&
+             isOptionalString(data, 'marketStatusBanner', 300) &&
+             data.showHeroSection is bool &&
+             data.showMarketTicker is bool &&
+             data.showNewsSection is bool &&
+             data.showCalendarSection is bool &&
+             data.showFeaturedPartners is bool &&
+             data.calendarSourceMode in ['HYBRID', 'FOREX_FACTORY_FEED', 'ADMIN_ONLY'] &&
+             data.newsSourceMode in ['HYBRID', 'RSS_FEEDS', 'ADMIN_ONLY'] &&
+             isOptionalString(data, 'disclaimerText', 1000) &&
+             isOptionalString(data, 'contactEmail', 200) &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAffiliateClick(data) {
+      return data.partnerId is string && data.partnerId.size() >= 1 && data.partnerId.size() <= 128 &&
+             data.partnerType in ['BROKER', 'PROP_FIRM'] &&
+             data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 120 &&
+             data.referralUrl is string && data.referralUrl.size() >= 1 && data.referralUrl.size() <= 1500 &&
+             data.userId is string && data.userId == request.auth.uid &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- COLLECTIONS ---
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() &&
+                       incoming().keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+                       isValidAdminRecord(incoming(), uid);
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().role == 'member' &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'photoUrl', 'role', 'preferredTimezone', 'accountCurrency', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isValidId(userId) && isSignedIn() && isValidUserProfile(incoming(), userId) && (
+                       (isOwner(userId) &&
+                        incoming().userId == existing().userId &&
+                        incoming().email == existing().email &&
+                        incoming().role == existing().role &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'preferredTimezone', 'accountCurrency', 'updatedAt'])) ||
+                       (isAdmin() &&
+                        incoming().userId == existing().userId &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'preferredTimezone', 'accountCurrency', 'updatedAt']))
+                     );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /watchlist/{symbolKey} {
+        allow get: if isValidId(userId) && isValidId(symbolKey) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(symbolKey) && isOwner(userId) &&
+                         incoming().keys().hasAll(['symbol', 'displayName', 'category', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['symbol', 'displayName', 'category', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidWatchlistItem(incoming());
+        allow update: if isValidId(userId) && isValidId(symbolKey) && isOwner(userId) &&
+                         isValidWatchlistItem(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().symbol == existing().symbol &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'category', 'notes', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(symbolKey) && isOwner(userId);
+      }
+
+      match /saved_articles/{articleId} {
+        allow get: if isValidId(userId) && isValidId(articleId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(articleId) && isOwner(userId) &&
+                         incoming().keys().hasAll(['articleKey', 'title', 'source', 'category', 'createdAt']) &&
+                         incoming().keys().hasOnly(['articleKey', 'title', 'source', 'category', 'summary', 'url', 'imageUrl', 'publishedAtText', 'createdAt']) &&
+                         isValidSavedArticle(incoming());
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(articleId) && isOwner(userId);
+      }
+    }
+
+    match /brokers/{brokerId} {
+      allow get: if isValidId(brokerId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+
+      allow create: if isValidId(brokerId) && isAdmin() &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['name', 'description', 'regulation', 'platforms', 'instruments', 'websiteUrl', 'affiliateUrl', 'featured', 'published', 'clickCount', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'description', 'logoUrl', 'regulation', 'platforms', 'instruments', 'minDeposit', 'spreadsFrom', 'maxLeverage', 'rating', 'pros', 'cons', 'websiteUrl', 'affiliateUrl', 'featured', 'published', 'clickCount', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       isValidBroker(incoming());
+
+      allow update: if isValidId(brokerId) && isSignedIn() && isValidBroker(incoming()) && (
+                       (isAdmin() &&
+                        incoming().createdBy == existing().createdBy &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'logoUrl', 'regulation', 'platforms', 'instruments', 'minDeposit', 'spreadsFrom', 'maxLeverage', 'rating', 'pros', 'cons', 'websiteUrl', 'affiliateUrl', 'featured', 'published', 'clickCount', 'updatedAt'])) ||
+                       (existing().published == true &&
+                        incoming().createdBy == existing().createdBy &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().clickCount == existing().clickCount + 1 &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['clickCount', 'updatedAt']))
+                     );
+
+      allow delete: if isValidId(brokerId) && isAdmin();
+    }
+
+    match /prop_firms/{firmId} {
+      allow get: if isValidId(firmId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+
+      allow create: if isValidId(firmId) && isAdmin() &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['name', 'description', 'challengeTypes', 'profitTarget', 'maxDailyDrawdown', 'maxOverallDrawdown', 'profitSplit', 'accountSizes', 'affiliateUrl', 'featured', 'published', 'clickCount', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'description', 'logoUrl', 'challengeTypes', 'challengePrice', 'rating', 'profitTarget', 'maxDailyDrawdown', 'maxOverallDrawdown', 'profitSplit', 'accountSizes', 'payoutFrequency', 'minTradingDays', 'maxAllocation', 'platforms', 'tradingRules', 'pros', 'cons', 'websiteUrl', 'affiliateUrl', 'featured', 'published', 'clickCount', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       isValidPropFirm(incoming());
+
+      allow update: if isValidId(firmId) && isSignedIn() && isValidPropFirm(incoming()) && (
+                       (isAdmin() &&
+                        incoming().createdBy == existing().createdBy &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'logoUrl', 'challengeTypes', 'challengePrice', 'rating', 'profitTarget', 'maxDailyDrawdown', 'maxOverallDrawdown', 'profitSplit', 'accountSizes', 'payoutFrequency', 'minTradingDays', 'maxAllocation', 'platforms', 'tradingRules', 'pros', 'cons', 'websiteUrl', 'affiliateUrl', 'featured', 'published', 'clickCount', 'updatedAt'])) ||
+                       (existing().published == true &&
+                        incoming().createdBy == existing().createdBy &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().clickCount == existing().clickCount + 1 &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['clickCount', 'updatedAt']))
+                     );
+
+      allow delete: if isValidId(firmId) && isAdmin();
+    }
+
+    match /articles/{articleId} {
+      allow get: if isValidId(articleId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+
+      allow create: if isValidId(articleId) && isAdmin() &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().keys().hasAll(['title', 'summary', 'body', 'category', 'sourceName', 'published', 'featured', 'authorId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'summary', 'body', 'category', 'sourceName', 'pairTag', 'marketBias', 'imageUrl', 'externalUrl', 'published', 'featured', 'authorId', 'createdAt', 'updatedAt']) &&
+                       isValidArticle(incoming());
+
+      allow update: if isValidId(articleId) && isAdmin() &&
+                       isValidArticle(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'body', 'category', 'sourceName', 'pairTag', 'marketBias', 'imageUrl', 'externalUrl', 'published', 'featured', 'updatedAt']);
+
+      allow delete: if isValidId(articleId) && isAdmin();
+    }
+
+    match /calendar_events/{eventId} {
+      allow get: if isValidId(eventId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+
+      allow create: if isValidId(eventId) && isAdmin() &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['title', 'country', 'currency', 'impact', 'eventEpochMillis', 'sourceName', 'published', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'country', 'currency', 'impact', 'eventEpochMillis', 'previousValue', 'forecastValue', 'actualValue', 'details', 'sourceName', 'published', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       isValidCalendarEvent(incoming());
+
+      allow update: if isValidId(eventId) && isAdmin() &&
+                       isValidCalendarEvent(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'country', 'currency', 'impact', 'eventEpochMillis', 'previousValue', 'forecastValue', 'actualValue', 'details', 'sourceName', 'published', 'updatedAt']);
+
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    match /site_settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(settingId) && isAdmin() &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['siteName', 'heroHeadline', 'heroSubtitle', 'showHeroSection', 'showMarketTicker', 'showNewsSection', 'showCalendarSection', 'showFeaturedPartners', 'calendarSourceMode', 'newsSourceMode', 'updatedBy', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['siteName', 'heroHeadline', 'heroSubtitle', 'marketStatusBanner', 'showHeroSection', 'showMarketTicker', 'showNewsSection', 'showCalendarSection', 'showFeaturedPartners', 'calendarSourceMode', 'newsSourceMode', 'disclaimerText', 'contactEmail', 'updatedBy', 'updatedAt']) &&
+                       isValidSiteSettings(incoming());
+
+      allow update: if isValidId(settingId) && isAdmin() &&
+                       isValidSiteSettings(incoming()) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['siteName', 'heroHeadline', 'heroSubtitle', 'marketStatusBanner', 'showHeroSection', 'showMarketTicker', 'showNewsSection', 'showCalendarSection', 'showFeaturedPartners', 'calendarSourceMode', 'newsSourceMode', 'disclaimerText', 'contactEmail', 'updatedBy', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /affiliate_clicks/{clickId} {
+      allow get: if isValidId(clickId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(clickId) && isSignedIn() &&
+                       incoming().keys().hasAll(['partnerId', 'partnerType', 'partnerName', 'referralUrl', 'userId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['partnerId', 'partnerType', 'partnerName', 'referralUrl', 'userId', 'createdAt']) &&
+                       isValidAffiliateClick(incoming());
+
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+  }
+}

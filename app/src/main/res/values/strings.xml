@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Xsychofx Markets</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="nav_markets">Markets</string>
+    <string name="nav_charts">Charts</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_news">News</string>
+    <string name="nav_partners">Partners</string>
+    <string name="nav_tools">Tools</string>
+    <string name="nav_account">Account</string>
+    <string name="open_account">Open Account</string>
+    <string name="get_started">Get Started</string>
+</resources>

@@ -1,0 +1,263 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized administrator role document",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered trader user profile",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "role": { "type": "string", "enum": ["member", "admin"] },
+        "preferredTimezone": { "type": "string" },
+        "accountCurrency": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "WatchlistItem": {
+      "title": "WatchlistItem",
+      "description": "Personal market instrument saved to a user's watchlist",
+      "type": "object",
+      "properties": {
+        "symbol": { "type": "string" },
+        "displayName": { "type": "string" },
+        "category": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["symbol", "displayName", "category", "createdAt", "updatedAt"]
+    },
+    "SavedArticle": {
+      "title": "SavedArticle",
+      "description": "News or educational article bookmarked by user",
+      "type": "object",
+      "properties": {
+        "articleKey": { "type": "string" },
+        "title": { "type": "string" },
+        "source": { "type": "string" },
+        "category": { "type": "string" },
+        "summary": { "type": "string" },
+        "url": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "publishedAtText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["articleKey", "title", "source", "category", "createdAt"]
+    },
+    "Broker": {
+      "title": "Broker",
+      "description": "Forex broker listing with affiliate referral link",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "logoUrl": { "type": "string" },
+        "regulation": { "type": "string" },
+        "platforms": { "type": "string" },
+        "instruments": { "type": "string" },
+        "minDeposit": { "type": "string" },
+        "spreadsFrom": { "type": "string" },
+        "maxLeverage": { "type": "string" },
+        "rating": { "type": "string" },
+        "pros": { "type": "string" },
+        "cons": { "type": "string" },
+        "websiteUrl": { "type": "string" },
+        "affiliateUrl": { "type": "string" },
+        "featured": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "clickCount": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name", "description", "regulation", "platforms", "instruments",
+        "websiteUrl", "affiliateUrl", "featured", "published", "clickCount",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "PropFirm": {
+      "title": "PropFirm",
+      "description": "Proprietary trading firm listing with challenge parameters and affiliate link",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "logoUrl": { "type": "string" },
+        "challengeTypes": { "type": "string" },
+        "challengePrice": { "type": "string" },
+        "rating": { "type": "string" },
+        "profitTarget": { "type": "string" },
+        "maxDailyDrawdown": { "type": "string" },
+        "maxOverallDrawdown": { "type": "string" },
+        "profitSplit": { "type": "string" },
+        "accountSizes": { "type": "string" },
+        "payoutFrequency": { "type": "string" },
+        "minTradingDays": { "type": "string" },
+        "maxAllocation": { "type": "string" },
+        "platforms": { "type": "string" },
+        "tradingRules": { "type": "string" },
+        "pros": { "type": "string" },
+        "cons": { "type": "string" },
+        "websiteUrl": { "type": "string" },
+        "affiliateUrl": { "type": "string" },
+        "featured": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "clickCount": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name", "description", "challengeTypes", "profitTarget",
+        "maxDailyDrawdown", "maxOverallDrawdown", "profitSplit", "accountSizes",
+        "affiliateUrl", "featured", "published", "clickCount",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "Article": {
+      "title": "Article",
+      "description": "Forex news, market analysis, or trading education article",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["FOREX_NEWS", "GOLD_USD", "CENTRAL_BANKS", "FED_MACRO", "ANALYSIS", "EDUCATION"] },
+        "sourceName": { "type": "string" },
+        "pairTag": { "type": "string" },
+        "marketBias": { "type": "string", "enum": ["BULLISH", "BEARISH", "NEUTRAL"] },
+        "imageUrl": { "type": "string" },
+        "externalUrl": { "type": "string" },
+        "published": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "authorId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "summary", "body", "category", "sourceName", "published", "featured", "authorId", "createdAt", "updatedAt"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Admin-managed economic calendar event",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "country": { "type": "string" },
+        "currency": { "type": "string" },
+        "impact": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+        "eventEpochMillis": { "type": "integer" },
+        "previousValue": { "type": "string" },
+        "forecastValue": { "type": "string" },
+        "actualValue": { "type": "string" },
+        "details": { "type": "string" },
+        "sourceName": { "type": "string" },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "country", "currency", "impact", "eventEpochMillis", "sourceName", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Homepage sections, branding, and data-source configuration",
+      "type": "object",
+      "properties": {
+        "siteName": { "type": "string" },
+        "heroHeadline": { "type": "string" },
+        "heroSubtitle": { "type": "string" },
+        "marketStatusBanner": { "type": "string" },
+        "showHeroSection": { "type": "boolean" },
+        "showMarketTicker": { "type": "boolean" },
+        "showNewsSection": { "type": "boolean" },
+        "showCalendarSection": { "type": "boolean" },
+        "showFeaturedPartners": { "type": "boolean" },
+        "calendarSourceMode": { "type": "string", "enum": ["HYBRID", "FOREX_FACTORY_FEED", "ADMIN_ONLY"] },
+        "newsSourceMode": { "type": "string", "enum": ["HYBRID", "RSS_FEEDS", "ADMIN_ONLY"] },
+        "disclaimerText": { "type": "string" },
+        "contactEmail": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "siteName", "heroHeadline", "heroSubtitle", "showHeroSection",
+        "showMarketTicker", "showNewsSection", "showCalendarSection",
+        "showFeaturedPartners", "calendarSourceMode", "newsSourceMode",
+        "updatedBy", "updatedAt"
+      ]
+    },
+    "AffiliateClick": {
+      "title": "AffiliateClick",
+      "description": "Referral link click audit event",
+      "type": "object",
+      "properties": {
+        "partnerId": { "type": "string" },
+        "partnerType": { "type": "string", "enum": ["BROKER", "PROP_FIRM"] },
+        "partnerName": { "type": "string" },
+        "referralUrl": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partnerId", "partnerType", "partnerName", "referralUrl", "userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator role assignments"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles"
+    },
+    "/users/{userId}/watchlist/{symbolKey}": {
+      "schema": { "$ref": "#/entities/WatchlistItem" },
+      "description": "User personal watchlist instruments"
+    },
+    "/users/{userId}/saved_articles/{articleId}": {
+      "schema": { "$ref": "#/entities/SavedArticle" },
+      "description": "User bookmarked articles"
+    },
+    "/brokers/{brokerId}": {
+      "schema": { "$ref": "#/entities/Broker" },
+      "description": "Forex broker directory and affiliate referral listings"
+    },
+    "/prop_firms/{firmId}": {
+      "schema": { "$ref": "#/entities/PropFirm" },
+      "description": "Prop trading firm listings and challenge parameters"
+    },
+    "/articles/{articleId}": {
+      "schema": { "$ref": "#/entities/Article" },
+      "description": "Admin-published forex news, analysis, and education"
+    },
+    "/calendar_events/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEvent" },
+      "description": "Admin-managed economic calendar events"
+    },
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Platform homepage and data-source configuration"
+    },
+    "/affiliate_clicks/{clickId}": {
+      "schema": { "$ref": "#/entities/AffiliateClick" },
+      "description": "Affiliate referral click analytics"
+    }
+  }
+}
